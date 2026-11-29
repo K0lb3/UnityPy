@@ -92,7 +92,10 @@ def compress_etcpak(data: bytes, width: int, height: int, target_texture_format:
     elif target_texture_format == TF.BC5:
         return etcpak.compress_bc5(data, width, height)
     elif target_texture_format == TF.BC7:
-        return etcpak.compress_bc7(data, width, height, None)
+        # etcpak <= 0.9.14 rejects None here and requires an explicit
+        # BC7CompressBlockParams instance (default params = etcpak defaults);
+        # newer etcpak accepts both, so pass the instance for compatibility.
+        return etcpak.compress_bc7(data, width, height, etcpak.BC7CompressBlockParams())
     elif target_texture_format in [TF.ETC_RGB4, TF.ETC_RGB4Crunched, TF.ETC_RGB4_3DS]:
         return etcpak.compress_etc1_rgb(data, width, height)
     elif target_texture_format == TF.ETC2_RGB:
