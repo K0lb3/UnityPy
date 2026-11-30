@@ -348,12 +348,7 @@ class ObjectReader(Generic[T]):
 
         node = generator.get_nodes_up(script.m_AssemblyName, fullname)
         if node:
-            # The generated node's fields up to m_Name come from a fixed
-            # header in TypeTreeGeneratorAPI that puts the align flag on
-            # m_GameObject, m_Script and m_Name instead of only after
-            # m_Enabled. With that header m_Script is read at the wrong
-            # offset and written back changed on save, so replace the
-            # generated header with the class database one. (#388)
+            # Replace the generated header with the class database one (#388)
             gen_header_end = next(
                 (i for i, child in enumerate(node.m_Children) if child.m_Name == "m_Name"),
                 None,
