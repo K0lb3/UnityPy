@@ -116,7 +116,8 @@ def test_normalized_vertex_channels_are_returned_as_floats(monkeypatch, use_boos
     assert handler.m_UV0 == [(1.0, 32768 / 65535)]
     assert handler.m_UV1 == [(-1.0, 16384 / 32767)]
     obj = export_mesh_obj(mesh)
-    assert "vt 65535 32768" not in obj
+    vt = next(line for line in obj.splitlines() if line.startswith("vt "))
+    assert [float(value) for value in vt.split()[1:]] == pytest.approx([1.000000, 0.500008], abs=1e-6)
 
 
 def test_mesh_with_submesh_indices_but_no_index_buffer():

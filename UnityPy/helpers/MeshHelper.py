@@ -15,8 +15,11 @@ from ..classes.generated import (
 )
 from ..enums.MeshTopology import MeshTopology
 from ..enums.VertexFormat import (
+    VERTEX_CHANNEL_FORMAT_NORMALIZATION_MAP,
     VERTEX_CHANNEL_FORMAT_STRUCT_TYPE_MAP,
+    VERTEX_FORMAT_2017_NORMALIZATION_MAP,
     VERTEX_FORMAT_2017_STRUCT_TYPE_MAP,
+    VERTEX_FORMAT_NORMALIZATION_MAP,
     VERTEX_FORMAT_STRUCT_TYPE_MAP,
     VertexChannelFormat,
     VertexFormat,
@@ -408,35 +411,19 @@ class MeshHandler:
         compressed meshes and copy_from_mesh already treat colours.
         All other formats are returned unchanged.
         """
-        divisor: Optional[float] = None
-        signed = False
         if self.version[0] < 2017:
-            # legacy channel formats; only the colour format is normalized
-            if m_Channel.format == 2:  # kChannelFormatColor
-                divisor = 255.0
+            format = VertexChannelFormat(m_Channel.format)
+            normalization = VERTEX_CHANNEL_FORMAT_NORMALIZATION_MAP.get(format)
         elif self.version[0] < 2019:
             format = VertexFormat2017(m_Channel.format)
-            if format in (VertexFormat2017.kVertexFormatColor, VertexFormat2017.kVertexFormatUNorm8):
-                divisor = 255.0
-            elif format == VertexFormat2017.kVertexFormatSNorm8:
-                divisor, signed = 127.0, True
-            elif format == VertexFormat2017.kVertexFormatUNorm16:
-                divisor = 65535.0
-            elif format == VertexFormat2017.kVertexFormatSNorm16:
-                divisor, signed = 32767.0, True
+            normalization = VERTEX_FORMAT_2017_NORMALIZATION_MAP.get(format)
         else:
             format = VertexFormat(m_Channel.format)
-            if format == VertexFormat.kVertexFormatUNorm8:
-                divisor = 255.0
-            elif format == VertexFormat.kVertexFormatSNorm8:
-                divisor, signed = 127.0, True
-            elif format == VertexFormat.kVertexFormatUNorm16:
-                divisor = 65535.0
-            elif format == VertexFormat.kVertexFormatSNorm16:
-                divisor, signed = 32767.0, True
+            normalization = VERTEX_FORMAT_NORMALIZATION_MAP.get(format)
 
-        if divisor is None:
+        if normalization is None:
             return component_data
+        divisor, signed = normalization
         if signed:
             return [tuple(max(value / divisor, -1.0) for value in vertex) for vertex in component_data]
         return [tuple(value / divisor for value in vertex) for vertex in component_data]
