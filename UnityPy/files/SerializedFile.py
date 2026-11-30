@@ -409,10 +409,7 @@ class SerializedFile(File.File):
         for file_id in self.externals:
             if not file_id.path:
                 continue
-            try:
-                self.environment.load_file(file_id.path, is_dependency=True)
-            except FileNotFoundError:
-                pass
+            self.environment.load_file(file_id.path, is_dependency=True)
 
         if possible_dependencies is None:
             return
