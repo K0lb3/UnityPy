@@ -44,7 +44,7 @@ dependencies = [
     # Texture & Sprite handling
     "Pillow",
     "texture2ddecoder >= 1.0.5", # texture decompression
-    "etcpak",                    # ETC & DXT compression
+    "etcpak >= 0.9.15",          # ETC & DXT compression
     "astc-encoder-py >= 0.1.12",  # ASTC compression
     # audio extraction
     "fmod_toolkit",
