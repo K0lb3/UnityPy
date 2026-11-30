@@ -108,6 +108,73 @@ def get_ref_type_node(ref_object: dict, assetfile: SerializedFile) -> Optional[T
         raise ValueError(f"Referenced type not found: {cls} {ns} {asm}")
 
 
+TERMINUS_TYPE = ("Terminus", "UnityEngine.DMAT", "FAKE_ASM")  # #347
+
+
+def read_managed_references_registry(
+    node: TypeTreeNode,
+    reader: EndianBinaryReader,
+    config: TypeTreeConfig,
+) -> dict:
+    version_node = node.m_Children[0]
+    version = read_value(version_node, reader, config)
+    value = {version_node.m_Name: version}
+    if version != 1:
+        for child in node.m_Children[1:]:
+            value[child.m_Name] = read_value(child, reader, config)
+        return value
+
+    # Version 1 has no count, so objects are read until the Terminus type (#347)
+    ref_object_node = node.m_Children[1]
+    type_node, data_node = ref_object_node.m_Children
+    references = []
+    while True:
+        item = {type_node.m_Name: read_value(type_node, reader, config)}
+        ref_type = item[type_node.m_Name]
+        if isinstance(ref_type, dict):
+            type_key = (ref_type["class"], ref_type["ns"], ref_type["asm"])
+        else:
+            type_key = (getattr(ref_type, "class"), ref_type.ns, ref_type.asm)
+        if type_key == TERMINUS_TYPE:
+            break
+        ref_type_node = get_ref_type_node(item, config.assetsfile)
+        if ref_type_node is not None:
+            item[data_node.m_Name] = read_value(ref_type_node, reader, config)
+        references.append(item)
+    value[ref_object_node.m_Name] = references
+    return value
+
+
+def write_managed_references_registry(
+    value: Any,
+    node: TypeTreeNode,
+    writer: EndianBinaryWriter,
+    config: TypeTreeConfig,
+) -> None:
+    version_node = node.m_Children[0]
+    version = value[version_node.m_Name]
+    write_value(version, version_node, writer, config)
+    if version != 1:
+        for child in node.m_Children[1:]:
+            write_value(value[child.m_Name], child, writer, config)
+        return
+
+    # Version 1 ends with a Terminus object that has no data (#347)
+    ref_object_node = node.m_Children[1]
+    type_node, data_node = ref_object_node.m_Children
+    for item in value[ref_object_node.m_Name]:
+        write_value(item[type_node.m_Name], type_node, writer, config)
+        ref_type_node = get_ref_type_node(item, config.assetsfile)
+        if ref_type_node is not None:
+            write_value(item[data_node.m_Name], ref_type_node, writer, config)
+    write_value(
+        dict(zip((child.m_Name for child in type_node.m_Children), TERMINUS_TYPE)),
+        type_node,
+        writer,
+        config,
+    )
+
+
 if py_version_info >= (3, 14):
     from annotationlib import get_annotations as annotationlib_get_annotations
 
@@ -203,6 +270,8 @@ def read_value(
                 value[child.m_Name] = read_value(ref_type_nodes, reader, config)
             else:
                 value[child.m_Name] = read_value(child, reader, config)
+    elif node.m_Type == "ManagedReferencesRegistry":
+        value = read_managed_references_registry(node, reader, config)
     # Vector
     elif node.m_Children and node.m_Children[0].m_Type == "Array":
         if metaflag_is_aligned(node.m_Children[0].m_MetaFlag):
@@ -412,6 +481,8 @@ def write_value(
                 write_value(value[child.m_Name], ref_type_nodes, writer, config)
             else:
                 write_value(value[child.m_Name], child, writer, config)
+    elif node.m_Type == "ManagedReferencesRegistry":
+        write_managed_references_registry(value, node, writer, config)
     elif node.m_Children and node.m_Children[0].m_Type == "Array":
         if metaflag_is_aligned(node.m_Children[0].m_MetaFlag):
             align = True
