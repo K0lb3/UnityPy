@@ -44,7 +44,7 @@ dependencies = [
     # Texture & Sprite handling
     "Pillow",
     "texture2ddecoder >= 1.0.5", # texture decompression
-    "etcpak",                    # ETC & DXT compression
+    "etcpak >= 0.9.15",          # ETC & DXT compression
     "astc-encoder-py >= 0.1.12",  # ASTC compression
     # audio extraction
     "fmod_toolkit",
@@ -78,8 +78,7 @@ version = { attr = "UnityPy.__version__" }
 testpaths = ["tests"]
 
 [tool.cibuildwheel.linux]
-archs = ["x86_64", "i686"]
-# auditwheel issues with fmod on: "aarch64", "armv7l"
+archs = ["x86_64", "i686", "aarch64", "armv7l"]
 
 [tool.cibuildwheel.macos]
 archs = ["x86_64", "arm64"]
