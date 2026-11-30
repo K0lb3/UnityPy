@@ -78,3 +78,23 @@ VERTEX_FORMAT_STRUCT_TYPE_MAP = {
     VertexFormat.kVertexFormatUInt32: "I",
     VertexFormat.kVertexFormatSInt32: "i",
 }
+
+# format -> (divisor, signed) for formats stored as normalized integers
+VERTEX_CHANNEL_FORMAT_NORMALIZATION_MAP = {
+    VertexChannelFormat.kChannelFormatColor: (255.0, False),
+}
+
+VERTEX_FORMAT_2017_NORMALIZATION_MAP = {
+    VertexFormat2017.kVertexFormatColor: (255.0, False),
+    VertexFormat2017.kVertexFormatUNorm8: (255.0, False),
+    VertexFormat2017.kVertexFormatSNorm8: (127.0, True),
+    VertexFormat2017.kVertexFormatUNorm16: (65535.0, False),
+    VertexFormat2017.kVertexFormatSNorm16: (32767.0, True),
+}
+
+VERTEX_FORMAT_NORMALIZATION_MAP = {
+    VertexFormat.kVertexFormatUNorm8: (255.0, False),
+    VertexFormat.kVertexFormatSNorm8: (127.0, True),
+    VertexFormat.kVertexFormatUNorm16: (65535.0, False),
+    VertexFormat.kVertexFormatSNorm16: (32767.0, True),
+}

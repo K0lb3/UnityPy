@@ -15,8 +15,11 @@ from ..classes.generated import (
 )
 from ..enums.MeshTopology import MeshTopology
 from ..enums.VertexFormat import (
+    VERTEX_CHANNEL_FORMAT_NORMALIZATION_MAP,
     VERTEX_CHANNEL_FORMAT_STRUCT_TYPE_MAP,
+    VERTEX_FORMAT_2017_NORMALIZATION_MAP,
     VERTEX_FORMAT_2017_STRUCT_TYPE_MAP,
+    VERTEX_FORMAT_NORMALIZATION_MAP,
     VERTEX_FORMAT_STRUCT_TYPE_MAP,
     VertexChannelFormat,
     VertexFormat,
@@ -397,7 +400,33 @@ class MeshHandler:
                             componentBytes[offset : offset + component_byte_size] = item
 
                 component_data = list(struct.iter_unpack(f">{channel_dimension}{component_dtype}", componentBytes))
+                component_data = self.normalize_channel_data(m_Channel, component_data)
                 self.assign_channel_vertex_data(chn, component_data)
+
+    def normalize_channel_data(self, m_Channel: ChannelInfo, component_data: list) -> list:
+        """Convert normalized (UNorm/SNorm) channel values to floats.
+
+        UNorm values are divided by the format maximum (255 / 65535),
+        SNorm values by 127 / 32767 and clamped to -1, matching how
+        compressed meshes and copy_from_mesh already treat colours.
+        All other formats are returned unchanged.
+        """
+        if self.version[0] < 2017:
+            format = VertexChannelFormat(m_Channel.format)
+            normalization = VERTEX_CHANNEL_FORMAT_NORMALIZATION_MAP.get(format)
+        elif self.version[0] < 2019:
+            format = VertexFormat2017(m_Channel.format)
+            normalization = VERTEX_FORMAT_2017_NORMALIZATION_MAP.get(format)
+        else:
+            format = VertexFormat(m_Channel.format)
+            normalization = VERTEX_FORMAT_NORMALIZATION_MAP.get(format)
+
+        if normalization is None:
+            return component_data
+        divisor, signed = normalization
+        if signed:
+            return [tuple(max(value / divisor, -1.0) for value in vertex) for vertex in component_data]
+        return [tuple(value / divisor for value in vertex) for vertex in component_data]
 
     def assign_channel_vertex_data(self, channel: int, component_data: list):
         if self.version[0] >= 2018:
