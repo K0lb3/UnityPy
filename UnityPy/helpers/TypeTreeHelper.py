@@ -84,8 +84,8 @@ class TypeTreeConfig:
         return TypeTreeConfig(self.as_dict, self.assetsfile, self.has_registry)
 
 
-def get_ref_type_node(ref_object: dict, assetfile: SerializedFile) -> Optional[TypeTreeNode]:
-    typ = ref_object["type"]
+def get_ref_type_node(ref_object: Union[dict, UnknownObject], assetfile: SerializedFile) -> Optional[TypeTreeNode]:
+    typ = ref_object["type"] if isinstance(ref_object, dict) else ref_object.type
     if isinstance(typ, dict):
         cls = typ["class"]
         ns = typ["ns"]
@@ -489,11 +489,12 @@ def write_value(
         write_value(value[1], node.m_Children[1], writer, config)
     elif node.m_Type == "ReferencedObject":
         for child in node.m_Children:
+            child_value = value[child.m_Name] if isinstance(value, dict) else getattr(value, child._clean_name)
             if child.m_Type == "ReferencedObjectData":
                 ref_type_nodes = get_ref_type_node(value, config.assetsfile)
-                write_value(value[child.m_Name], ref_type_nodes, writer, config)
+                write_value(child_value, ref_type_nodes, writer, config)
             else:
-                write_value(value[child.m_Name], child, writer, config)
+                write_value(child_value, child, writer, config)
     elif node.m_Type == "ManagedReferencesRegistry":
         write_managed_references_registry(value, node, writer, config)
     elif node.m_Children and node.m_Children[0].m_Type == "Array":

@@ -74,14 +74,14 @@ def test_managed_references_registry_version_1():
         assert isinstance(obj2, UnknownObject)
         assert obj2.version == 1
         assert len(obj2.x00000000) == 2
-    # an object-mode registry writes back unchanged
-    first = obj2.x00000000[0]
-    assert getattr(first["type"], "class") == "MyClass"
-    assert first["data"].value == 42
-    assert first["data"].label == "first"
-    out2 = EndianBinaryWriter()
-    write_typetree(obj2, registry_node, out2, assetsfile=assetsfile)
-    assert out2.bytes == data
+        # an object-mode registry writes back unchanged
+        first = obj2.x00000000[0]
+        assert getattr(first["type"], "class") == "MyClass"
+        assert first["data"].value == 42
+        assert first["data"].label == "first"
+        out2 = EndianBinaryWriter()
+        write_typetree(obj2, registry_node, out2, assetsfile=assetsfile)
+        assert out2.bytes == data
 
 
 def test_managed_references_registry_version_2():
@@ -127,11 +127,17 @@ def test_managed_references_registry_version_2():
         assert isinstance(obj2, UnknownObject)
         assert obj2.version == 2
         assert len(obj2.RefIds) == 1
-    # an object-mode registry writes back unchanged
-    item = obj2.RefIds[0]
-    assert item["rid"] == 3
-    assert getattr(item["type"], "class") == "MyClass"
-    assert item["data"].value == 99
-    out2 = EndianBinaryWriter()
-    write_typetree(obj2, registry_node, out2, assetsfile=assetsfile)
-    assert out2.bytes == data
+        # an object-mode registry writes back unchanged;
+        # the item is a dict from the python backend and
+        # an UnknownObject from the boost backend
+        item = obj2.RefIds[0]
+        if isinstance(item, dict):
+            rid, ref_type, ref_data = item["rid"], item["type"], item["data"]
+        else:
+            rid, ref_type, ref_data = item.rid, item.type, item.data
+        assert rid == 3
+        assert getattr(ref_type, "class") == "MyClass"
+        assert ref_data.value == 99
+        out2 = EndianBinaryWriter()
+        write_typetree(obj2, registry_node, out2, assetsfile=assetsfile)
+        assert out2.bytes == data
