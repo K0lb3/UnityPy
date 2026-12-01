@@ -683,6 +683,28 @@ PyObject *read_typetree_value_array(ReaderT *reader, TypeTreeNodeObject *node, T
 template <bool swap>
 PyObject *read_typetree_value(ReaderT *reader, TypeTreeNodeObject *node, TypeTreeReaderConfigT *config);
 
+// Object mode expects the same UnknownObject the generic class path produced
+static PyObject *wrap_registry_result(PyObject *value, TypeTreeNodeObject *node, TypeTreeReaderConfigT *config)
+{
+    if (config->as_dict)
+    {
+        return value;
+    }
+    PyObject *clz = PyObject_GetAttrString(config->classes, "UnknownObject");
+    if (clz == nullptr)
+    {
+        PyErr_SetString(PyExc_ValueError, "Failed to get UnknownObject class");
+        Py_DECREF(value);
+        return nullptr;
+    }
+    PyObject *args = PyTuple_Pack(1, (PyObject *)node);
+    PyObject *instance = PyObject_Call(clz, args, value);
+    Py_DECREF(clz);
+    Py_DECREF(args);
+    Py_DECREF(value);
+    return instance;
+}
+
 // #347: version 1 has no count, its objects are read until the Terminus type
 template <bool swap>
 PyObject *read_managed_references_registry(ReaderT *reader, TypeTreeNodeObject *node, TypeTreeReaderConfigT *config)
@@ -694,7 +716,7 @@ PyObject *read_managed_references_registry(ReaderT *reader, TypeTreeNodeObject *
         return nullptr;
     }
     PyObject *value = PyDict_New();
-    PyDict_SetItem(value, version_node->m_Name, version);
+    PyDict_SetItem(value, config->as_dict ? version_node->m_Name : version_node->_clean_name, version);
     if (PyLong_AsLong(version) != 1)
     {
         Py_DECREF(version);
@@ -707,10 +729,10 @@ PyObject *read_managed_references_registry(ReaderT *reader, TypeTreeNodeObject *
                 Py_DECREF(value);
                 return nullptr;
             }
-            PyDict_SetItem(value, child->m_Name, child_value);
+            PyDict_SetItem(value, config->as_dict ? child->m_Name : child->_clean_name, child_value);
             Py_DECREF(child_value);
         }
-        return value;
+        return wrap_registry_result(value, node, config);
     }
     Py_DECREF(version);
 
@@ -787,9 +809,9 @@ PyObject *read_managed_references_registry(ReaderT *reader, TypeTreeNodeObject *
         PyList_Append(references, item);
         Py_DECREF(item);
     }
-    PyDict_SetItem(value, ref_object_node->m_Name, references);
+    PyDict_SetItem(value, config->as_dict ? ref_object_node->m_Name : ref_object_node->_clean_name, references);
     Py_DECREF(references);
-    return value;
+    return wrap_registry_result(value, node, config);
 }
 
 const NodeDataType SUPPORTED_VALUE_ARRAY_READ_TYPES[] = {

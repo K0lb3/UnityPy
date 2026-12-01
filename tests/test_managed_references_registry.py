@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+from UnityPy.classes import UnknownObject
 from UnityPy.helpers.TypeTreeHelper import read_typetree, write_typetree
 from UnityPy.helpers.TypeTreeNode import TypeTreeNode
 from UnityPy.streams.EndianBinaryReader import EndianBinaryReader
@@ -66,6 +67,22 @@ def test_managed_references_registry_version_1():
     write_typetree(obj, registry_node, out, assetsfile=assetsfile)
     assert out.bytes == data
 
+    # object mode: same UnknownObject the generic class path produced,
+    # on both the boost and the python backend
+    for kwargs in ({"byte_size": len(data)}, {"check_read": False}):
+        obj2 = read_typetree(registry_node, EndianBinaryReader(data), as_dict=False, assetsfile=assetsfile, **kwargs)
+        assert isinstance(obj2, UnknownObject)
+        assert obj2.version == 1
+        assert len(obj2.x00000000) == 2
+    # an object-mode registry writes back unchanged
+    first = obj2.x00000000[0]
+    assert getattr(first["type"], "class") == "MyClass"
+    assert first["data"].value == 42
+    assert first["data"].label == "first"
+    out2 = EndianBinaryWriter()
+    write_typetree(obj2, registry_node, out2, assetsfile=assetsfile)
+    assert out2.bytes == data
+
 
 def test_managed_references_registry_version_2():
     registry_node = TypeTreeNode.from_list(
@@ -102,3 +119,19 @@ def test_managed_references_registry_version_2():
         "version": 2,
         "RefIds": [{"rid": 3, "type": {"class": "MyClass", "ns": "MyNs", "asm": "MyAsm"}, "data": {"value": 99}}],
     }
+
+    # object mode: version 2 also stays an UnknownObject, as before,
+    # on both the boost and the python backend
+    for kwargs in ({"byte_size": len(data)}, {"check_read": False}):
+        obj2 = read_typetree(registry_node, EndianBinaryReader(data), as_dict=False, assetsfile=assetsfile, **kwargs)
+        assert isinstance(obj2, UnknownObject)
+        assert obj2.version == 2
+        assert len(obj2.RefIds) == 1
+    # an object-mode registry writes back unchanged
+    item = obj2.RefIds[0]
+    assert item["rid"] == 3
+    assert getattr(item["type"], "class") == "MyClass"
+    assert item["data"].value == 99
+    out2 = EndianBinaryWriter()
+    write_typetree(obj2, registry_node, out2, assetsfile=assetsfile)
+    assert out2.bytes == data

@@ -115,14 +115,14 @@ def read_managed_references_registry(
     node: TypeTreeNode,
     reader: EndianBinaryReader,
     config: TypeTreeConfig,
-) -> dict:
+) -> Union[dict, UnknownObject]:
     version_node = node.m_Children[0]
     version = read_value(version_node, reader, config)
-    value = {version_node.m_Name: version}
+    value = {version_node.m_Name if config.as_dict else version_node._clean_name: version}
     if version != 1:
         for child in node.m_Children[1:]:
-            value[child.m_Name] = read_value(child, reader, config)
-        return value
+            value[child.m_Name if config.as_dict else child._clean_name] = read_value(child, reader, config)
+        return _wrap_registry_result(value, node, config)
 
     # Version 1 has no count, so objects are read until the Terminus type (#347)
     ref_object_node = node.m_Children[1]
@@ -141,8 +141,15 @@ def read_managed_references_registry(
         if ref_type_node is not None:
             item[data_node.m_Name] = read_value(ref_type_node, reader, config)
         references.append(item)
-    value[ref_object_node.m_Name] = references
-    return value
+    value[ref_object_node.m_Name if config.as_dict else ref_object_node._clean_name] = references
+    return _wrap_registry_result(value, node, config)
+
+
+def _wrap_registry_result(value: dict, node: TypeTreeNode, config: TypeTreeConfig):
+    # Object mode expects the same UnknownObject the generic class path produced
+    if config.as_dict:
+        return value
+    return UnknownObject(node, **value)
 
 
 def write_managed_references_registry(
@@ -152,17 +159,23 @@ def write_managed_references_registry(
     config: TypeTreeConfig,
 ) -> None:
     version_node = node.m_Children[0]
-    version = value[version_node.m_Name]
+    version = value[version_node.m_Name] if config.as_dict else getattr(value, version_node._clean_name)
     write_value(version, version_node, writer, config)
     if version != 1:
         for child in node.m_Children[1:]:
-            write_value(value[child.m_Name], child, writer, config)
+            write_value(
+                value[child.m_Name] if config.as_dict else getattr(value, child._clean_name),
+                child,
+                writer,
+                config,
+            )
         return
 
     # Version 1 ends with a Terminus object that has no data (#347)
     ref_object_node = node.m_Children[1]
     type_node, data_node = ref_object_node.m_Children
-    for item in value[ref_object_node.m_Name]:
+    references = value[ref_object_node.m_Name] if config.as_dict else getattr(value, ref_object_node._clean_name)
+    for item in references:
         write_value(item[type_node.m_Name], type_node, writer, config)
         ref_type_node = get_ref_type_node(item, config.assetsfile)
         if ref_type_node is not None:
