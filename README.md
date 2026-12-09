@@ -113,7 +113,9 @@ def unpack_all_assets(source_folder: str, destination_folder: str):
                 # alternative way which keeps the original path
                 for path, obj in env.container.items():
                     if obj.type.name in ["Texture2D", "Sprite"]:
-                        data = obj.parse_as_object()
+                        # container values are PPtr objects
+                        # need deref before parse
+                        data = obj.deref_parse_as_object()
 
                         # generate destination based on original path
                         dest = os.path.join(destination_folder, *path.split("/"))
@@ -199,6 +201,10 @@ for obj in env.objects:
     ...
 
 # don't forget to save an edited file
+env.save(pack="none", out_path="path/to/output")
+
+# for single-file environment loaded by `env = UnityPy.load()`
+# you can also save like this
 with open("path/to/save", "wb") as f:
     f.write(env.file.save())
 ```
@@ -303,8 +309,6 @@ Unlike most other extractors (including AssetStudio), UnityPy merges those two i
 
 -   `.m_Name`
 -   `.image` - converts the merged texture part into a `PIL.Image`
--   `.m_Width` - sprite width (int)
--   `.m_Height` - sprite height (int)
 
 **Export**
 
@@ -393,14 +397,14 @@ GAME_UNITY_VERSION: str
 generator = TypeTreeGenerator(GAME_UNITY_VERSION)
 generator.load_local_game(GAME_ROOT_DIR)
 # generator.load_local_game(root_dir: str) - for a Windows game
-# generator.load_dll_folder(dll_dir: str) - for mono / non-il2cpp or generated dummies
+# generator.load_local_dll_folder(dll_dir: str) - for mono / non-il2cpp or generated dummies
 # generator.load_dll(dll: bytes)
 # generator.load_il2cpp(il2cpp: bytes, metadata: bytes)
 
 env = UnityPy.load(fp)
 # assign generator to env
 env.typetree_generator = generator
-for obj in objects:
+for obj in env.objects:
     if obj.type.name == "MonoBehaviour":
         # automatically tries to use the generator in the background if necessary
         x = obj.parse_as_object()
@@ -479,7 +483,7 @@ mesh_renderer.export(export_dir)
 > This feature isn't well tested.
 
 -   `.m_Name`
--   `.image` converts the texture2darray into a `PIL.Image`
+-   `.images` - converts the texture2darray into a  `List[PIL.Image]`
 -   `.m_Width` - texture width (int)
 -   `.m_Height` - texture height (int)
 
