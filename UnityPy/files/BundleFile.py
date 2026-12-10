@@ -172,10 +172,14 @@ class BundleFile(File.File):
             reader.align_stream(16)
 
         base_offset = reader.Position
+        uncompressedData = memoryview(bytearray(sum(blockInfo.uncompressedSize for blockInfo in m_BlocksInfo)))
+        offset = 0
+        for i, blockInfo in enumerate(m_BlocksInfo):
+            chunk = self.decompress_block(i, blockInfo, reader, base_offset)
+            uncompressedData[offset : offset + blockInfo.uncompressedSize] = chunk
+            offset += blockInfo.uncompressedSize
         blocksReader = EndianBinaryReader(
-            b"".join(
-                self.decompress_block(i, blockInfo, reader, base_offset) for i, blockInfo in enumerate(m_BlocksInfo)
-            ),
+            uncompressedData.toreadonly(),
             offset=(blocksInfoReader.real_offset()),
         )
 
