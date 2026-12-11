@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Dict, Optional
 
 from ..helpers import ImportHelper
 from ..streams import EndianBinaryReader, EndianBinaryWriter
+from ..streams.EndianBinaryReader import EndianBinaryReader_Memoryview
 
 if TYPE_CHECKING:
     from ..environment import Environment
@@ -78,7 +79,12 @@ class File:
         for node in files:
             reader.Position = node.offset
             name = node.path
-            node_reader = EndianBinaryReader(reader.read(node.size), offset=(reader.BaseOffset + node.offset))
+            if isinstance(reader, EndianBinaryReader_Memoryview):
+                node_reader = EndianBinaryReader(
+                    reader.view[node.offset : node.offset + node.size], offset=reader.BaseOffset + node.offset
+                )
+            else:
+                node_reader = EndianBinaryReader(reader.read(node.size), offset=(reader.BaseOffset + node.offset))
             f = ImportHelper.parse_file(node_reader, self, name, is_dependency=self.is_dependency)
 
             if isinstance(f, (EndianBinaryReader, SerializedFile.SerializedFile)):
