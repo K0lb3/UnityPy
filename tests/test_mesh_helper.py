@@ -55,9 +55,7 @@ def test_mesh_with_empty_submeshes_and_no_indices():
 
 def build_normalized_channel_mesh():
     # one vertex: Float x3 position, UNorm8 x4 color, UNorm16 x2 uv0, SNorm16 x2 uv1
-    vertex = struct.pack(
-        "<3f4B2H2h", 0, 0, 0, 255, 128, 0, 255, 65535, 32768, -32767, 16384
-    )
+    vertex = struct.pack("<3f4B2H2h", 0, 0, 0, 255, 128, 0, 255, 65535, 32768, -32767, 16384)
     # VertexFormat since 2019: 0 Float, 2 UNorm8, 4 UNorm16, 5 SNorm16
     channels = [
         ChannelInfo(dimension=3, format=0, offset=0, stream=0),  # position
