@@ -14,8 +14,10 @@ class BuildTarget(ExtendableEnum):
     iOS = 9
     PS3 = 10
     XBOX360 = 11
+    StandaloneBroadcom = 12
     Android = 13
     StandaloneGLESEmu = 14
+    StandaloneGLES20Emu = 15
     NaCl = 16
     StandaloneLinux = 17
     FlashPlayer = 18
@@ -37,4 +39,15 @@ class BuildTarget(ExtendableEnum):
     WiiU = 36
     tvOS = 37
     Switch = 38
+    Lumin = 39
+    Stadia = 40
+    LinuxHeadlessSimulation = 41
+    GameCoreXboxSeries = 42
+    GameCoreXboxOne = 43
+    PS5 = 44
+    EmbeddedLinux = 45
+    QNX = 46
+    VisionOS = 47
+    Switch2 = 48
+    Kepler = 49
     NoTarget = -2
