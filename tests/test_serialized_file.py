@@ -1,5 +1,3 @@
-import pytest
-
 import UnityPy
 from UnityPy.streams import EndianBinaryWriter
 
@@ -49,7 +47,6 @@ def build_format_15_file(script_type_indexes):
     return header.bytes + meta.bytes + bytes(data_offset - header_size - meta.Length) + data.bytes
 
 
-@pytest.mark.xfail(strict=True, reason="all objects of a type get the script type index read last")
 def test_save_keeps_the_script_type_index_of_each_object():
     original = build_format_15_file([0, 1])
     env = UnityPy.load(original)
