@@ -24,17 +24,25 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: "sdist"
+          name: sdist
           path: dist/*.tar.gz
 
   build_wheels:
-    name: Build wheels on ${{ matrix.os }}
+    name: Build wheels on ${{ matrix.os }} (${{ matrix.archs }})
     runs-on: ${{ matrix.os }}
     needs: [build_sdist]
     strategy:
       fail-fast: true
       matrix:
-        os: [windows-latest, macos-latest]
+        include:
+          - os: windows-latest
+            archs: AMD64 x86
+          - os: windows-11-arm
+            archs: ARM64
+          - os: macos-15-intel
+            archs: x86_64
+          - os: macos-15
+            archs: arm64
 
     steps:
       - uses: actions/checkout@v7
@@ -43,26 +51,33 @@ jobs:
           lfs: true
 
       - name: Build wheels
-        uses: joerick/cibuildwheel@v4.3
+        uses: pypa/cibuildwheel@v3.4.1
         env:
-          CIBW_TEST_SKIP: "*"
-          CIBW_SKIP: "pp*"
+          CIBW_ARCHS: ${{ matrix.archs }}
+          CIBW_BUILD: "cp39-* cp310-* cp311-*"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: "${{ matrix.os }}"
+          name: wheels-${{ matrix.os }}
           path: ./wheelhouse/*.whl
           retention-days: 1
 
   build_linux_wheels:
-    name: Build ${{ matrix.libc }} (${{ matrix.arch }})
-    runs-on: ubuntu-latest
+    name: Build Linux wheels (${{ matrix.archs }})
+    runs-on: ${{ matrix.os }}
     needs: [build_sdist]
     strategy:
       fail-fast: false
       matrix:
-        libc: [manylinux, musllinux]
-        arch: [x86_64, i686, aarch64, armv7l]
+        include:
+          - os: ubuntu-24.04
+            archs: x86_64 i686
+          - os: ubuntu-24.04-arm
+            archs: aarch64
+          - os: ubuntu-24.04
+            archs: armv7l
+            qemu: true
+
     steps:
       - uses: actions/checkout@v7
         with:
@@ -70,28 +85,20 @@ jobs:
           lfs: true
 
       - name: Set up QEMU
-        if: matrix.arch != 'x86_64'
+        if: matrix.qemu
         uses: docker/setup-qemu-action@v4
         with:
-          platforms: >-
-            ${{
-              (matrix.arch == 'i686' && 'linux/386') ||
-              (matrix.arch == 'aarch64' && 'linux/arm64') ||
-              (matrix.arch == 'armv7l' && 'linux/arm/v7')
-            }}
+          platforms: linux/arm/v7
 
       - name: Build wheels
-        uses: joerick/cibuildwheel@v4.3
+        uses: pypa/cibuildwheel@v3.4.1
         env:
-          CIBW_ARCHS: ${{ matrix.arch }}
-          CIBW_TEST_SKIP: "*"
-          CIBW_SKIP: >-
-            pp*
-            ${{ matrix.libc == 'manylinux' && '*-musllinux*' || '*-manylinux*' }}
+          CIBW_ARCHS: ${{ matrix.archs }}
+          CIBW_BUILD: "cp39-* cp310-* cp311-*"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.libc }}-${{ matrix.arch }}
+          name: wheels-linux-${{ matrix.archs }}
           path: ./wheelhouse/*.whl
           retention-days: 1
 
@@ -99,7 +106,6 @@ jobs:
     name: Publish to PyPI
     needs: [build_sdist, build_wheels, build_linux_wheels]
     runs-on: ubuntu-latest
-
     permissions:
       id-token: write
     steps:
