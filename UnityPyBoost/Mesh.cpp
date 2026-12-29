@@ -1,5 +1,6 @@
 #include "Mesh.hpp"
 #include <Python.h>
+#include <cstring>
 #include <string>
 #include <swap.hpp>
 
@@ -120,7 +121,7 @@ PyObject *unpack_vertexdata(PyObject *self, PyObject *args)
         PyBuffer_Release(&vertexDataView);
         return nullptr;
     }
-    uint8_t *componentBytes = (uint8_t *)PyBytes_AS_STRING(res);
+    uint8_t *componentBytes = (uint8_t *)PyBytes_AsString(res);
 
     switch (componentByteSize)
     {

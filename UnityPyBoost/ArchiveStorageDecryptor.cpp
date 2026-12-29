@@ -1,6 +1,7 @@
 // based on https://github.com/RazTools/Studio/blob/main/AssetStudio/Crypto/UnityCN.cs
 
 #include "ArchiveStorageDecryptor.hpp"
+#include <cstring>
 #include <Python.h>
 
 inline unsigned char decrypt_byte(unsigned char *bytes, uint64_t& offset, uint64_t& index, const unsigned char *index_data, const unsigned char *substitute_data)
@@ -73,7 +74,7 @@ PyObject *decrypt_block(PyObject *self, PyObject *args) {
         return nullptr;
     }
 
-    unsigned char *result_raw = (unsigned char *)PyBytes_AS_STRING(result);
+    unsigned char *result_raw = (unsigned char *)PyBytes_AsString(result);
     memcpy(result_raw, data.buf, data.len);
 
     Py_ssize_t offset = 0;
