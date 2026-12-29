@@ -54,7 +54,7 @@ jobs:
         uses: pypa/cibuildwheel@v3.4.1
         env:
           CIBW_ARCHS: ${{ matrix.archs }}
-          CIBW_BUILD: "cp39-* cp310-* cp311-*"
+          CIBW_BUILD: "cp38-* cp39-* cp310-* cp311-*"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -94,7 +94,7 @@ jobs:
         uses: pypa/cibuildwheel@v3.4.1
         env:
           CIBW_ARCHS: ${{ matrix.archs }}
-          CIBW_BUILD: "cp39-* cp310-* cp311-*"
+          CIBW_BUILD: "cp38-* cp39-* cp310-* cp311-*"
 
       - uses: actions/upload-artifact@v7
         with:
