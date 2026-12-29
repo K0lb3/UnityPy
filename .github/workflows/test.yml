@@ -6,14 +6,19 @@ on:
   pull_request:
     branches: ["master"]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint_and_test:
-    name: Test on ${{ matrix.os }}
+    name: Test on ${{ matrix.os }} with Py${{ matrix.py }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-latest]
+        py: ["3.8", "3.14"]
 
     steps:
       - uses: actions/checkout@v7
@@ -24,13 +29,11 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.9"
+          python-version: ${{ matrix.py }}
           cache: "pip"
 
       - name: Install
         run: pip install .[tests]
-
-      - uses: astral-sh/ruff-action@v4.1.0
 
       - name: Check code (ruff check)
         run: ruff check
