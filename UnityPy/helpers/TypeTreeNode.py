@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from functools import cache
+from functools import lru_cache
 from struct import Struct
 from threading import Lock
 from typing import (
@@ -353,7 +353,7 @@ CLEAN_NAME_REMOVE_RE = re.compile(r"[\?\*]")
 CLEAN_NAME_REPLACE_RE = re.compile(r"[ \.:\-\[\]]")
 
 
-@cache
+@lru_cache(maxsize=None)
 def clean_name(name: str) -> str:
     # keep in sync with TypeTreeHelper.cpp
     if len(name) == 0:
