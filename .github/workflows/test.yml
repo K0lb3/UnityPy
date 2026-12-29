@@ -33,7 +33,7 @@ jobs:
           cache: "pip"
 
       - name: Install
-        run: pip install .[tests]
+        run: pip install .[dev]
 
       - name: Check code (ruff check)
         run: ruff check
