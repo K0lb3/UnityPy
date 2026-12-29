@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <type_traits>
 #include <string>
@@ -24,6 +25,52 @@ typedef struct TypeTreeReaderConfig
     PyObject *assetfile;
     bool has_registry;
 } TypeTreeReaderConfigT;
+
+static PyObject *s_annotationlib_get_annotations = nullptr;
+
+static PyObject *get_annotations_3_8(PyObject *clz)
+{
+    return PyObject_GetAttrString(clz, "__annotations__");
+}
+
+static PyObject *get_annotations_3_14(PyObject *clz)
+{
+    return PyObject_CallFunctionObjArgs(s_annotationlib_get_annotations, clz, nullptr);
+}
+
+static PyObject *(*get_annotations)(PyObject *) = get_annotations_3_8;
+
+static int prepare_get_annotations(PyObject *m)
+{
+    get_annotations = get_annotations_3_8;
+    s_annotationlib_get_annotations = nullptr;
+
+    PyObject *annotationlib = PyImport_ImportModule("annotationlib");
+    if (annotationlib == nullptr) {
+        // Expected on Python < 3.14; clear ImportError so fallback is clean.
+        PyErr_Clear();
+        return 0;
+    }
+
+    PyObject *fn = PyObject_GetAttrString(annotationlib, "get_annotations");
+    Py_DECREF(annotationlib);
+    if (fn == nullptr) {
+        PyErr_Clear();
+        return 0;
+    }
+
+    // Keep one owned reference for C++ calls, and transfer a second reference to the module dict.
+    Py_INCREF(fn);
+    if (PyModule_AddObject(m, "_get_annotations", fn) < 0) {
+        Py_DECREF(fn); // undo the extra INCREF; caller's ref on fn still needs cleanup
+        Py_DECREF(fn);
+        return -1;
+    }
+
+    s_annotationlib_get_annotations = fn;
+    get_annotations = get_annotations_3_14;
+    return 0;
+}
 
 std::string clean_name(const std::string &name)
 {
@@ -439,17 +486,6 @@ inline PyObject *read_class(ReaderT *reader, TypeTreeNodeObject *node, TypeTreeR
     }
 
     return value;
-}
-
-static PyObject *_get_annotations = nullptr;
-
-inline PyObject *get_annotations(PyObject *clz)
-{
-#if PY_VERSION_HEX >= 0x030e0000
-    return PyObject_CallFunctionObjArgs(_get_annotations, clz, nullptr);
-#else
-    return PyObject_GetAttrString(clz, "__annotations__");
-#endif
 }
 
 inline PyObject *parse_class(PyObject *kwargs, TypeTreeNodeObject *node, TypeTreeReaderConfigT *config)
@@ -1253,11 +1289,7 @@ static PyMemberDef TypeTreeNode_members[] = {
 static PyTypeObject TypeTreeNodeType = []() -> PyTypeObject
 {
     PyTypeObject type = {
-#if PY_VERSION_HEX >= 0x03080000
         PyVarObject_HEAD_INIT(nullptr, 0)
-#else
-        PyObject_HEAD_INIT(nullptr) 0
-#endif
     };
     type.tp_name = "TypeTreeHelper.TypeTreeNode";
     type.tp_doc = "TypeTreeNode objects";
@@ -1274,16 +1306,14 @@ static PyTypeObject TypeTreeNodeType = []() -> PyTypeObject
 
 int add_typetreenode_to_module(PyObject *m)
 {
-    if (PyType_Ready(&TypeTreeNodeType) < 0)
+    if (PyType_Ready(&TypeTreeNodeType) < 0){
         return -1;
+    }
     Py_INCREF(&TypeTreeNodeType);
     PyModule_AddObject(m, "TypeTreeNode", (PyObject *)&TypeTreeNodeType);
-#if PY_VERSION_HEX >= 0x030e0000
-    PyObject *annotationlib = PyImport_ImportModule("annotationlib");
-    _get_annotations = PyObject_GetAttrString(annotationlib, "get_annotations");
-    PyModule_AddObject(m, "_get_annotations", _get_annotations); // steals ref
-    Py_INCREF(_get_annotations);
-    Py_DECREF(annotationlib);
-#endif
+
+    if (prepare_get_annotations(m) != 0){
+        return -1;
+    }
     return 0;
 }
