@@ -64,15 +64,9 @@ class BuildExt(build_ext):
 
 
 class bdist_wheel_abi3(bdist_wheel):
-    def finalize_options(self) -> None:
-        # Request setuptools' limited-API handling when supported.
-        if not getattr(self, "py_limited_api", None):
-            self.py_limited_api = ABI3_TAG
-        super().finalize_options()
-
     def get_tag(self):
         python, abi, plat = super().get_tag()
-        if python.startswith("cp"):
+        if python.startswith("cp") and PY_LIMITED_API:
             return ABI3_TAG, "abi3", plat
         return python, abi, plat
 
