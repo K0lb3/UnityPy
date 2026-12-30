@@ -522,6 +522,7 @@ inline PyObject *parse_class(PyObject *kwargs, TypeTreeNodeObject *node, TypeTre
         clz = PyObject_GetAttr(config->classes, node->m_Type);
         if (clz == nullptr)
         {
+            PyErr_Clear();
             clz = PyObject_GetAttrString(config->classes, "UnknownObject");
             if (clz == nullptr)
             {
@@ -565,6 +566,11 @@ inline PyObject *parse_class(PyObject *kwargs, TypeTreeNodeObject *node, TypeTre
             continue;
         }
         PyObject *extra_value = PyDict_GetItem(kwargs, child->_clean_name); // - borrowed ref +/- 0
+        if (extra_value == nullptr)
+        {
+            // The field was skipped while reading (e.g. ManagedReferencesRegistry).
+            continue;
+        }
         PyDict_SetItem(extras, child->_clean_name, extra_value);            // +1
         PyDict_DelItem(kwargs, child->_clean_name);                         // -1
     }
@@ -1092,18 +1098,18 @@ READ_TYPETREE_CLEANUP:
 // TypeTreeNode impl
 static void TypeTreeNode_finalize(TypeTreeNodeObject *self)
 {
-    Py_XDECREF(self->m_Level);
-    Py_XDECREF(self->m_Type);
-    Py_XDECREF(self->m_Name);
-    Py_XDECREF(self->m_ByteSize);
-    Py_XDECREF(self->m_TypeFlags);
-    Py_XDECREF(self->m_Version);
-    Py_XDECREF(self->m_VariableCount);
-    Py_XDECREF(self->m_Index);
-    Py_XDECREF(self->m_MetaFlag);
-    Py_XDECREF(self->m_RefTypeHash);
-    Py_XDECREF(self->m_Children);
-    Py_XDECREF(self->_clean_name);
+    Py_CLEAR(self->m_Level);
+    Py_CLEAR(self->m_Type);
+    Py_CLEAR(self->m_Name);
+    Py_CLEAR(self->m_ByteSize);
+    Py_CLEAR(self->m_TypeFlags);
+    Py_CLEAR(self->m_Version);
+    Py_CLEAR(self->m_VariableCount);
+    Py_CLEAR(self->m_Index);
+    Py_CLEAR(self->m_MetaFlag);
+    Py_CLEAR(self->m_RefTypeHash);
+    Py_CLEAR(self->m_Children);
+    Py_CLEAR(self->_clean_name);
 }
 
 static const std::map<const char *, NodeDataType> typeToNodeDataType = {
