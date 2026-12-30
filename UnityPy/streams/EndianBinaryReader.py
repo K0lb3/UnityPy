@@ -145,7 +145,7 @@ class EndianBinaryReader:
 
     def read_aligned_string(self) -> str:
         length = self.read_int()
-        if 0 < length <= self.Length - self.Position:
+        if 0 <= length <= self.Length - self.Position:
             string_data = bytes(self.read_bytes(length))
             result = string_data.decode("utf8", "surrogateescape")
             self.align_stream()
@@ -265,7 +265,7 @@ class EndianBinaryReader_Memoryview(EndianBinaryReader):
 
     def read_aligned_string(self) -> str:
         length = self.read_int()
-        if 0 < length <= self.Length - self.Position:
+        if 0 <= length <= self.Length - self.Position:
             string_data = self.read_bytes(length)
             result = bytes(string_data).decode("utf8", "surrogateescape")
             self.align_stream()
