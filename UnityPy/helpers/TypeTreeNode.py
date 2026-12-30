@@ -376,24 +376,27 @@ class TypeTreeNodeInfo:
     ref_hashes: List[bytes]
 
     @classmethod
-    def from_reader(cls, reader: EndianBinaryReader) -> "TypeTreeNodeInfo":
+    def from_reader(cls, reader: EndianBinaryReader, include_subtree_hashes: bool = False) -> "TypeTreeNodeInfo":
         magic = reader.read_bytes(4)
         if magic != b"mhtt":
             raise ValueError("Invalid type tree blob magic")
         version = reader.read_int()
         node = TypeTreeNode.parse_blob(reader, version)
-        ref_hash_count = reader.read_u_int()
-        ref_hashes = [reader.read_bytes(16) for _ in range(ref_hash_count)]
+        ref_hashes = []
+        if include_subtree_hashes:
+            ref_hash_count = reader.read_u_int()
+            ref_hashes = [reader.read_bytes(16) for _ in range(ref_hash_count)]
         return cls(version, node, ref_hashes)
 
-    def to_bytes(self, endian: str) -> bytes:
+    def to_bytes(self, endian: str, include_subtree_hashes: bool = False) -> bytes:
         info_writer = EndianBinaryWriter(endian=endian)
         info_writer.write_bytes(b"mhtt")
         info_writer.write_int(self.version)
         self.node.dump_blob(info_writer, self.version)
-        info_writer.write_u_int(len(self.ref_hashes))
-        for ref_hash in self.ref_hashes:
-            info_writer.write_bytes(ref_hash)
+        if include_subtree_hashes:
+            info_writer.write_u_int(len(self.ref_hashes))
+            for ref_hash in self.ref_hashes:
+                info_writer.write_bytes(ref_hash)
         return info_writer.bytes
 
 
@@ -403,22 +406,22 @@ class TypeTreeNodeInfoHandler:
     info: Optional[TypeTreeNodeInfo]
 
     @classmethod
-    def from_reader(cls, reader: EndianBinaryReader) -> "TypeTreeNodeInfoHandler":
+    def from_reader(cls, reader: EndianBinaryReader, include_subtree_hashes: bool = False) -> "TypeTreeNodeInfoHandler":
         hash = reader.read_bytes(16)
         serialized_size = reader.read_u_int()
         if serialized_size >= 8:
-            info = TypeTreeNodeInfo.from_reader(reader)
+            info = TypeTreeNodeInfo.from_reader(reader, include_subtree_hashes)
             return cls(hash, info)
         else:
             return cls(hash, None)
 
-    def to_writer(self, writer: EndianBinaryWriter):
+    def to_writer(self, writer: EndianBinaryWriter, include_subtree_hashes: bool = False):
         start = writer.tell()
         writer.write(self.hash)
         if self.info is None:
             writer.write_u_int(0)
         else:
-            info_bytes = self.info.to_bytes(writer.endian)
+            info_bytes = self.info.to_bytes(writer.endian, include_subtree_hashes)
             writer.write_u_int(len(info_bytes))
             writer.write_bytes(info_bytes)
         return writer.tell() - start
