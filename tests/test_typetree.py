@@ -2,6 +2,7 @@ import gc
 import math
 import os
 import random
+import sys
 from typing import List, Tuple, Type, TypeVar, Union
 
 import psutil
@@ -40,6 +41,30 @@ TEST_NODE_STR = "TestNode"
 @check_leak
 def test_typetreenode():
     TypeTreeNode(m_Level=0, m_Type=TEST_NODE_STR, m_Name=TEST_NODE_STR, m_ByteSize=0, m_Version=0)
+
+
+def test_typetreenode_finalize_clears_references():
+    name = "".join(["unique", "_type", "_name"])
+    children = []
+    # keep extra references so a double DECREF cannot free them before the assertion
+    name_refs = [name] * 4
+    children_refs = [children] * 4
+    node = TypeTreeNode(
+        m_Level=0,
+        m_Type=name,
+        m_Name=name,
+        m_ByteSize=0,
+        m_Version=0,
+        m_Children=children,
+    )
+    name_count = sys.getrefcount(name)
+    children_count = sys.getrefcount(children)
+    del node
+    gc.collect()
+    assert sys.getrefcount(name) == name_count - 2
+    assert sys.getrefcount(children) == children_count - 1
+    assert name_refs[0] is name
+    assert children_refs[0] is children
 
 
 def generate_dummy_node(typ: str, name: str = ""):

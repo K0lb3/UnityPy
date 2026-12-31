@@ -1092,18 +1092,18 @@ READ_TYPETREE_CLEANUP:
 // TypeTreeNode impl
 static void TypeTreeNode_finalize(TypeTreeNodeObject *self)
 {
-    Py_XDECREF(self->m_Level);
-    Py_XDECREF(self->m_Type);
-    Py_XDECREF(self->m_Name);
-    Py_XDECREF(self->m_ByteSize);
-    Py_XDECREF(self->m_TypeFlags);
-    Py_XDECREF(self->m_Version);
-    Py_XDECREF(self->m_VariableCount);
-    Py_XDECREF(self->m_Index);
-    Py_XDECREF(self->m_MetaFlag);
-    Py_XDECREF(self->m_RefTypeHash);
-    Py_XDECREF(self->m_Children);
-    Py_XDECREF(self->_clean_name);
+    Py_CLEAR(self->m_Level);
+    Py_CLEAR(self->m_Type);
+    Py_CLEAR(self->m_Name);
+    Py_CLEAR(self->m_ByteSize);
+    Py_CLEAR(self->m_TypeFlags);
+    Py_CLEAR(self->m_Version);
+    Py_CLEAR(self->m_VariableCount);
+    Py_CLEAR(self->m_Index);
+    Py_CLEAR(self->m_MetaFlag);
+    Py_CLEAR(self->m_RefTypeHash);
+    Py_CLEAR(self->m_Children);
+    Py_CLEAR(self->_clean_name);
 }
 
 static const std::map<const char *, NodeDataType> typeToNodeDataType = {
