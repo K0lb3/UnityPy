@@ -45,6 +45,7 @@ class ObjectReader(Generic[T]):
     byte_start: int
     byte_size: int
     is_destroyed: Optional[int]
+    script_type_index: Optional[int]
     is_stripped: Optional[int]
     data: Optional[bytes] = None
     _read_until: Optional[int] = None
@@ -106,6 +107,7 @@ class ObjectReader(Generic[T]):
         if header.version < 11:
             is_destroyed = reader.read_u_short()
 
+        script_type_index = None
         if 11 <= header.version < 17:
             script_type_index = reader.read_short()
             if serialized_type:
@@ -126,6 +128,7 @@ class ObjectReader(Generic[T]):
             byte_start,
             byte_size,
             is_destroyed,
+            script_type_index,
             is_stripped,
         )
 
@@ -171,8 +174,8 @@ class ObjectReader(Generic[T]):
             writer.write_u_short(self.is_destroyed)
 
         if 11 <= header.version < 17:
-            assert self.serialized_type is not None
-            writer.write_short(self.serialized_type.script_type_index)
+            assert self.script_type_index is not None
+            writer.write_short(self.script_type_index)
 
         if header.version == 15 or header.version == 16:
             assert self.is_stripped is not None
