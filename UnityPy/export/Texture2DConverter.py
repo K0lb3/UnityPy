@@ -12,6 +12,7 @@ from PIL import Image
 
 from ..enums import BuildTarget, TextureFormat
 from ..helpers import TextureSwizzler
+from ..helpers.TextureMipLayout import BLOCK_LAYOUTS, CRUNCHED_FORMATS
 
 if TYPE_CHECKING:
     from ..classes import Texture2D
@@ -19,35 +20,17 @@ if TYPE_CHECKING:
 
 TF = TextureFormat
 
-TEXTURE_FORMAT_BLOCK_SIZE_TABLE: Dict[TF, Optional[Tuple[int, int]]] = {}
-for tf in TF:
-    if tf.name.startswith("ASTC"):
-        split = tf.name.rsplit("_", 1)[1].split("x")
-        block_size = (int(split[0]), int(split[1]))
-    elif tf.name.startswith(("DXT", "BC", "ETC", "EAC")):
-        block_size = (4, 4)
-    elif tf.name.startswith("PVRTC"):
-        block_size = (8 if tf.name.endswith("2") else 4, 4)
-    else:
-        block_size = None
-    TEXTURE_FORMAT_BLOCK_SIZE_TABLE[tf] = block_size
+TEXTURE_FORMAT_BLOCK_SIZE_TABLE = {
+    fmt: (block.width, block.height) if block.height > 1 else None for fmt, block in BLOCK_LAYOUTS.items()
+}
 
 
 def get_compressed_image_size(width: int, height: int, texture_format: TextureFormat):
-    block_size = TEXTURE_FORMAT_BLOCK_SIZE_TABLE[texture_format]
-    if block_size is None:
-        return (width, height)
-    block_width, block_height = block_size
-
-    def pad(value: int, pad_by: int) -> int:
-        to_pad = value % pad_by
-        if to_pad:
-            value += pad_by - to_pad
-        return value
-
-    width = pad(width, block_width)
-    height = pad(height, block_height)
-    return width, height
+    block = BLOCK_LAYOUTS[texture_format]
+    if block.height == 1:
+        return width, height
+    x, y = block.block_count(width, height)
+    return x * block.width, y * block.height
 
 
 def pad_image(img: Image.Image, pad_width: int, pad_height: int) -> Image.Image:
@@ -237,17 +220,20 @@ def image_to_texture2d(
 def get_image_from_texture2d(
     texture_2d: Texture2D,
     flip: bool = True,
+    mip_level: int = 0,
 ) -> Image.Image:
     """Converts the given Texture2D object to PIL Image."""
+    data, width, height = texture_2d._get_mip(mip_level)
     return parse_image_data(
-        texture_2d.get_image_data(),
-        texture_2d.m_Width,
-        texture_2d.m_Height,
+        data,
+        width,
+        height,
         texture_2d.m_TextureFormat,
         getattr(texture_2d.object_reader, "version", (0, 0, 0, 0)),
         getattr(texture_2d.object_reader, "platform", BuildTarget.UnknownPlatform),
         getattr(texture_2d, "m_PlatformBlob", None),
         flip,
+        mip_level,
     )
 
 
@@ -260,8 +246,17 @@ def parse_image_data(
     platform: Union[BuildTarget, int],
     platform_blob: Optional[List[int]] = None,
     flip: bool = True,
+    mip_level: int = 0,
 ) -> Image.Image:
-    """Converts the given image data bytes to PIL Image."""
+    """Converts the given image data bytes to PIL Image.
+
+    For crunched formats, `image_data` is the whole crunch container and
+    `mip_level` selects which level to unpack. For all other formats the
+    caller must pass data already sliced to the requested level; `mip_level`
+    is ignored.
+    """
+    if mip_level < 0:
+        raise ValueError("Mip level must be non-negative.")
     if not width or not height:
         return Image.new("RGBA", (0, 0))
 
@@ -290,20 +285,11 @@ def parse_image_data(
     else:
         width, height = get_compressed_image_size(width, height, texture_format)
 
-    if not isinstance(image_data, bytes):
-        # bytes(bytes item) would cause an unnecessary copy
-        image_data = bytes(image_data)
-
-    if "Crunched" in texture_format.name:
-        if (
-            version[0] > 2017
-            or (version[0] == 2017 and version[1] >= 3)  # 2017.3 and up
-            or texture_format == TF.ETC_RGB4Crunched
-            or texture_format == TF.ETC2_RGBA8Crunched
-        ):
-            image_data = texture2ddecoder.unpack_unity_crunch(image_data)
+    if texture_format in CRUNCHED_FORMATS:
+        if version[:2] >= (2017, 3) or texture_format in (TF.ETC_RGB4Crunched, TF.ETC2_RGBA8Crunched):
+            image_data = texture2ddecoder.unpack_unity_crunch(image_data, mip_level)
         else:
-            image_data = texture2ddecoder.unpack_crunch(image_data)
+            image_data = texture2ddecoder.unpack_crunch(image_data, mip_level)
 
     if texture_format not in CONV_TABLE:
         raise NotImplementedError(f"Not implemented texture format: {texture_format.name}")
@@ -366,7 +352,7 @@ def astc(image_data: bytes, width: int, height: int, block_size: tuple, hdr: boo
         raise ValueError(f"Invalid ASTC data size: {len(image_data)} < {texture_size}")
 
     context = get_astc_context(block_size, hdr)
-    context.decompress(image_data[:texture_size], image, astc_encoder.ASTCSwizzle.from_str("RGBA"))
+    context.decompress(bytes(image_data[:texture_size]), image, astc_encoder.ASTCSwizzle.from_str("RGBA"))
     assert image.data is not None, "Decompression failed, image data is None"
 
     return Image.frombytes("RGBA", (width, height), image.data, "raw", "RGBA")

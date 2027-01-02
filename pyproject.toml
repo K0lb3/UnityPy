@@ -43,7 +43,7 @@ dependencies = [
     "brotli", # WebFile compression
     # Texture & Sprite handling
     "Pillow",
-    "texture2ddecoder >= 1.0.5", # texture decompression
+    "texture2ddecoder >= 1.0.6", # texture decompression
     "etcpak >= 0.9.15",          # ETC & DXT compression
     "astc-encoder-py >= 0.1.12",  # ASTC compression
     # audio extraction
