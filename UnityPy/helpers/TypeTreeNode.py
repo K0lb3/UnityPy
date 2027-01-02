@@ -382,8 +382,10 @@ class TypeTreeNodeInfo:
             raise ValueError("Invalid type tree blob magic")
         version = reader.read_int()
         node = TypeTreeNode.parse_blob(reader, version)
-        ref_hash_count = reader.read_u_int()
-        ref_hashes = [reader.read_bytes(16) for _ in range(ref_hash_count)]
+        ref_hashes = []
+        if version >= 33:
+            ref_hash_count = reader.read_u_int()
+            ref_hashes = [reader.read_bytes(16) for _ in range(ref_hash_count)]
         return cls(version, node, ref_hashes)
 
     def to_bytes(self, endian: str) -> bytes:
@@ -391,9 +393,10 @@ class TypeTreeNodeInfo:
         info_writer.write_bytes(b"mhtt")
         info_writer.write_int(self.version)
         self.node.dump_blob(info_writer, self.version)
-        info_writer.write_u_int(len(self.ref_hashes))
-        for ref_hash in self.ref_hashes:
-            info_writer.write_bytes(ref_hash)
+        if self.version >= 33:
+            info_writer.write_u_int(len(self.ref_hashes))
+            for ref_hash in self.ref_hashes:
+                info_writer.write_bytes(ref_hash)
         return info_writer.bytes
 
 

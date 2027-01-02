@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ntpath import basename
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Sequence, Tuple
 
 from attrs import define
 
@@ -9,16 +9,15 @@ from .. import config
 from ..enums import BuildTarget, ClassIDType
 from ..helpers.ContainerHelper import ContainerHelper
 from ..helpers.Tpk import get_common_strings
-from ..helpers.TypeTreeNode import TypeTreeNode, TypeTreeNodeInfoHandler
+from ..helpers.TypeTreeNode import TypeTreeNode, TypeTreeNodeInfo, TypeTreeNodeInfoHandler
 from ..helpers.UnityVersion import UnityVersion
-from ..streams import EndianBinaryWriter
+from ..streams import EndianBinaryReader, EndianBinaryWriter
 from . import BundleFile, File
 from .ObjectReader import ObjectReader
 
 if TYPE_CHECKING:
     from ..classes import AssetBundle, Object
     from ..files import ObjectReader
-    from ..streams.EndianBinaryReader import EndianBinaryReader
 
 
 @define(slots=True)
@@ -111,6 +110,9 @@ class SerializedType:
     type_dependencies: Optional[Tuple[int, ...]] = None
     # 23+
     node_info_handler: Optional[TypeTreeNodeInfoHandler] = None
+    # 26+
+    # resolved tree for an extracted type tree; node_info_handler keeps the serialized state
+    _resolved_type_tree_info: Optional[TypeTreeNodeInfo] = None
 
     def __init__(
         self,
@@ -142,6 +144,8 @@ class SerializedType:
                 self.node_info_handler = TypeTreeNodeInfoHandler.from_reader(reader)
                 if self.node_info_handler.info is not None:
                     self.node = self.node_info_handler.info.node
+                else:
+                    serialized_file.extracted_type_trees.setdefault(self.node_info_handler.hash, []).append(self)
             elif version >= 12 or version == 10:
                 self.node = TypeTreeNode.parse_blob(reader, version)
             else:
@@ -184,12 +188,12 @@ class SerializedType:
             writer.write_bytes(self.old_type_hash)  # Hash128
 
         if serialized_file._enable_type_tree:
-            assert self.node is not None
             if version >= 23:
                 assert self.node_info_handler is not None
                 self.node_info_handler.to_writer(writer)
 
             elif version >= 12 or version == 10:
+                assert self.node is not None
                 if version >= 23:
                     blob_writer = EndianBinaryWriter(endian=writer.endian)
                     self.node.dump_blob(blob_writer, version)
@@ -199,6 +203,7 @@ class SerializedType:
                 else:
                     self.node.dump_blob(writer, version)
             else:
+                assert self.node is not None
                 serialized_file.dump(writer, version)
 
             if version >= 21:
@@ -232,6 +237,7 @@ class SerializedFile(File.File):
     externals: List[FileIdentifier]
     ref_types: Optional[List[SerializedType]]
     shared_subtrees: Optional[dict[bytes, TypeTreeNodeInfoHandler]]
+    extracted_type_trees: Dict[bytes, List[SerializedType]]
     objects: Dict[int, ObjectReader]
     unknown: int
     header: SerializedFileHeader
@@ -263,6 +269,8 @@ class SerializedFile(File.File):
         self.externals = []
         self.ref_types = None
         self.shared_subtrees = None
+        self.extracted_type_trees = {}
+        self._pending_shared_subtrees = set()
         self.objects = {}
         # used to speed up mass asset extraction
         # some assets refer to each other, so by keeping the result
@@ -335,6 +343,12 @@ class SerializedFile(File.File):
                 info_handler = TypeTreeNodeInfoHandler.from_reader(reader)
                 subtrees[info_handler.hash] = info_handler
             self.shared_subtrees = subtrees
+            environment = self.environment
+            if environment is not None:
+                for sub_tree_hash, info_handler in subtrees.items():
+                    existing_handler = environment.shared_subtrees.get(sub_tree_hash)
+                    if existing_handler is None or existing_handler.info is None:
+                        environment.shared_subtrees[sub_tree_hash] = info_handler
             self._resolve_shared_subtrees()
 
         if config.SERIALIZED_FILE_PARSE_TYPETREE is False:
@@ -354,11 +368,11 @@ class SerializedFile(File.File):
             self._container = ContainerHelper([])
 
     def _resolve_shared_subtrees(self):
-        subtrees = self.shared_subtrees
+        subtrees = self.environment.shared_subtrees if self.environment is not None else self.shared_subtrees
         assert subtrees is not None, "Trying to resolve shared subtrees but none are set!"
         resolved: dict[bytes, List[TypeTreeNode]] = {}
 
-        def resolve_subtree_node(node: TypeTreeNode, hashes: List[bytes]) -> TypeTreeNode:
+        def resolve_subtree_node(node: TypeTreeNode, hashes: Sequence[bytes]) -> TypeTreeNode:
             # ensure that the children are all handled
             for subnode in list(node.traverse())[1:]:
                 if subnode.m_TypeFlags & 32:
@@ -370,28 +384,77 @@ class SerializedFile(File.File):
             ref_type_idx = node.m_RefTypeHash
             if ref_type_idx is None:
                 raise ValueError("Assempting to resolve subtrees, but got a m_RefTypeHash of type None")
-            ref_type_hash = hashes[node.m_RefTypeHash]
+            ref_type_hash = hashes[ref_type_idx]
             # check if we already resolved that shared subtree
             if ref_type_hash not in resolved:
                 info_handler = subtrees[ref_type_hash]
                 if info_handler.info:
+                    self._pending_shared_subtrees.discard(ref_type_hash)
                     resolved_node = resolve_subtree_node(info_handler.info.node, info_handler.info.ref_hashes)
                     # cache children
                     resolved[ref_type_hash] = resolved_node.m_Children
                 else:
+                    self._pending_shared_subtrees.add(ref_type_hash)
                     resolved[ref_type_hash] = []
             # assign subtree to node
             node.m_Children = resolved[ref_type_hash]
             return node
 
-        for typ in self.types:
-            if typ.node_info_handler and typ.node_info_handler.info:
+        for typ in (*self.types, *(self.ref_types or [])):
+            if typ.node is None:
+                continue
+            info = None
+            if typ.node_info_handler is not None:
                 info = typ.node_info_handler.info
-                typ.node = resolve_subtree_node(info.node, info.ref_hashes)
-        for typ in self.ref_types or []:
-            if typ.node_info_handler and typ.node_info_handler.info:
-                info = typ.node_info_handler.info
-                typ.node = resolve_subtree_node(info.node, info.ref_hashes)
+            if info is None:
+                info = typ._resolved_type_tree_info
+                continue
+            typ.node = resolve_subtree_node(typ.node, info.ref_hashes)
+
+    def _get_type_tree_resource_reader(self, type_tree_hash: bytes) -> Optional[EndianBinaryReader]:
+        environment = self.environment
+        if environment is None:
+            return None
+        resource = environment.get_cab(type_tree_hash.hex())
+        if not isinstance(resource, EndianBinaryReader):
+            return None
+        return EndianBinaryReader(resource.bytes, endian="<")
+
+    def read_extracted_type_trees(self):
+        extracted_type_trees = self.extracted_type_trees
+
+        resolved_hashes = []
+        for type_tree_hash, serialized_types in list(extracted_type_trees.items()):
+            reader = self._get_type_tree_resource_reader(type_tree_hash)
+            if reader is None:
+                continue
+            for serialized_type in serialized_types:
+                reader.Position = 0
+                info = TypeTreeNodeInfo.from_reader(reader)
+                serialized_type.node = info.node
+                serialized_type._resolved_type_tree_info = info
+            resolved_hashes.append(type_tree_hash)
+
+        for type_tree_hash in resolved_hashes:
+            extracted_type_trees.pop(type_tree_hash, None)
+
+        if self.header.version < 26 or not (resolved_hashes or self._pending_shared_subtrees):
+            return
+        self._read_extracted_shared_subtrees()
+        self._resolve_shared_subtrees()
+
+    def _read_extracted_shared_subtrees(self):
+        if self.environment is None:
+            return
+        subtrees = self.environment.shared_subtrees
+        for sub_tree_hash, info_handler in list(subtrees.items()):
+            if info_handler.info is not None:
+                continue
+            reader = self._get_type_tree_resource_reader(sub_tree_hash)
+            if reader is None:
+                continue
+            info = TypeTreeNodeInfo.from_reader(reader)
+            subtrees[sub_tree_hash] = TypeTreeNodeInfoHandler(sub_tree_hash, info)
 
     @property
     def container(self):

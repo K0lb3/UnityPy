@@ -37,6 +37,7 @@ class Environment:
     def __init__(self, *args: FileSourceType, fs: Optional[AbstractFileSystem] = None, path: Optional[str] = None):
         self.files = {}
         self.cabs = {}
+        self.shared_subtrees = {}
         self.fs = fs or LocalFileSystem()
         self.local_files = []
         self.local_files_simple = []
@@ -170,6 +171,7 @@ class Environment:
             self.register_cab(stream_name, f)
 
         self.files[stream_name] = f
+        self._resolve_extracted_type_trees()
         return f
 
     def load_zip_file(self, value):
@@ -271,6 +273,13 @@ class Environment:
 
     def get(self, key: str, default=None):
         return getattr(self, key, default)
+
+    def _resolve_extracted_type_trees(self) -> None:
+        seen = set()
+        for cab in list(self.cabs.values()):
+            if isinstance(cab, SerializedFile) and id(cab) not in seen:
+                seen.add(id(cab))
+                cab.read_extracted_type_trees()
 
     def register_cab(self, name: str, item: Union[SerializedFile, EndianBinaryReader]) -> None:
         """
