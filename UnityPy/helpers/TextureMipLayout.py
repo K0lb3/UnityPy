@@ -205,12 +205,25 @@ def get_mip_chain_info(
                 size = get_chain_data_size(texture_format, w, h, candidate.mip_count)
                 if size * image_count == data_size:
                     return candidate
-        return candidates[0] if candidates else MipChainInfo(min(mip_count, maximum), 0)
+        # Without a data size, m_Width/m_Height may already be the reduced dimensions.
+        # Only apply the strip offset when the mip count is smaller than a full chain for those dimensions.
+        if mip_count <= maximum - stripped:
+            return MipChainInfo(mip_count, stripped)
+        if mip_count <= maximum:
+            return MipChainInfo(mip_count, 0)
+        return MipChainInfo(max(1, min(mip_count - stripped, maximum)), 0)
 
     if mip_map is False:
         return MipChainInfo(1, 0)
     if 0 < stripped < maximum:
-        return MipChainInfo(maximum - stripped, stripped)
+        if data_size is not None:
+            for first, count in ((stripped, maximum - stripped), (0, maximum)):
+                w, h = get_mip_dimensions(width, height, first)
+                size = get_chain_data_size(texture_format, w, h, count)
+                if size * image_count == data_size:
+                    return MipChainInfo(count, first)
+        # As above, prefer already-reduced dimensions when the data cannot tell us which layout is stored.
+        return MipChainInfo(maximum, 0)
 
     if data_size is not None:
         for level in range(maximum):

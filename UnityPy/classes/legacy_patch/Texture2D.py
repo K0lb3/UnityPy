@@ -9,7 +9,16 @@ from ..generated import Texture2D
 
 
 def _Texture2d_get_image(self: Texture2D, mip_level: int = 0):
-    """Return a stored mip as a PIL image."""
+    """Return a stored mip level as a PIL image.
+
+    ``mip_level`` indexes the stored mip chain. When ``m_MipsStripped`` is
+    greater than zero, level 0 is the first stored (already stripped) mip, not
+    the original full-resolution mip.
+
+    Levels other than 0 are only supported for 2D textures whose format has a
+    known mip layout and that are not Switch-swizzled; those cases raise
+    ``NotImplementedError``. Out-of-range levels raise ``ValueError``.
+    """
     from ...export import Texture2DConverter
 
     return Texture2DConverter.get_image_from_texture2d(self, mip_level=mip_level)
